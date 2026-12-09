@@ -117,6 +117,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** الدولة المختارة مفيهاش سيرفرات: نرجع لـ "تلقائي" وننشئ WARP لو مش موجود */
+    fun useFreeServerInstead() {
+        VpnController.clearAlert()
+        update { it.copy(preferredCountry = null) }
+        if (allServers.value.none { it.server.id.startsWith("warp-") }) addFreeWarpServer()
+        else message.value = "رجعنا للاختيار التلقائي ✅ دوس اتصال."
+    }
+
     fun removeManualServer(id: String) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.removeManual(id) }

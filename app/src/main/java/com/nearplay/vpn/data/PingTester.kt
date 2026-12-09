@@ -19,8 +19,23 @@ import kotlin.math.abs
  * بيقيس كذا مرة ويحسب: الوسيط + التذبذب (jitter) + نسبة الفقد.
  */
 object PingTester {
+    /** منافذ بديلة لو منفذ القياس الأساسي مقفول (سيرفرات WireGuard الجاهزة غالباً فاتحة 443 أو 80) */
+    private val FALLBACK_PORTS = listOf(443, 80, 8443)
+    private val workingPort = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
-    suspend fun measure(host: String, port: Int, samples: Int = 4, timeoutMs: Int = 1200): PingResult =
+    /** قياس مع تجربة منافذ بديلة مرة واحدة، والمنفذ اللي اشتغل بيتحفظ للقياسات الجاية */
+    suspend fun measure(host: String, port: Int, samples: Int = 4, timeoutMs: Int = 1200): PingResult {
+        val known = workingPort[host]
+        val first = measureOn(host, known ?: port, samples, timeoutMs)
+        if (first.ok || known != null) return first
+        for (alt in FALLBACK_PORTS.filter { it != port }) {
+            val r = measureOn(host, alt, samples, timeoutMs)
+            if (r.ok) { workingPort[host] = alt; return r }
+        }
+        return first
+    }
+
+    private suspend fun measureOn(host: String, port: Int, samples: Int, timeoutMs: Int): PingResult =
         withContext(Dispatchers.IO) {
             val addr = try { InetAddress.getByName(host) } catch (_: Exception) { return@withContext PingResult.FAILED }
             val times = ArrayList<Int>(samples)

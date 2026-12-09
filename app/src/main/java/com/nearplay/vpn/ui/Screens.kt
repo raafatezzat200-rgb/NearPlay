@@ -67,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -121,11 +122,28 @@ fun MainScreen(vm: MainViewModel, onToggleConnection: () -> Unit) {
         }
     }
 
+    val settings by vm.settings.collectAsState()
+    val all by vm.allServersState.collectAsState()
     alert?.let { text ->
+        // لو الدولة المختارة مفيهاش سيرفرات: نعرض حل بضغطة واحدة بدل رسالة بس
+        val chosen = settings.preferredCountry
+        val countryEmpty = chosen != null && all.none { it.server.country.equals(chosen, true) }
         AlertDialog(
             onDismissRequest = vm::clearAlert,
             containerColor = Surface1,
-            confirmButton = { TextButton(onClick = vm::clearAlert) { Text("تمام", color = Accent) } },
+            confirmButton = {
+                if (countryEmpty) {
+                    Button(
+                        onClick = { vm.useFreeServerInstead() },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentAlt),
+                    ) { Text("⚡ استخدم السيرفر المجاني") }
+                } else {
+                    TextButton(onClick = vm::clearAlert) { Text("تمام", color = Accent) }
+                }
+            },
+            dismissButton = if (countryEmpty) {
+                { TextButton(onClick = vm::clearAlert) { Text("إلغاء", color = TextDim) } }
+            } else null,
             title = { Text("تنبيه", style = neonText(Accent, 12f)) },
             text = { Text(text) },
         )
@@ -627,15 +645,33 @@ private fun AddServerDialog(
     var city by remember { mutableStateOf("") }
     var country by remember { mutableStateOf<Country?>(null) }
     var pick by remember { mutableStateOf(false) }
+    var fileError by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // استيراد ملف WireGuard (.conf) من الموبايل: القراءة في الخلفية، وبحد أقصى للحجم
+    val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val result = ConfFileReader.read(ctx, uri)
+            result.onSuccess { (name, text) ->
+                input = text
+                fileError = null
+                ConfFileReader.guessCountry(name, text)?.let { country = it }
+            }.onFailure { fileError = it.message }
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Surface1,
         title = { Text("إضافة سيرفر", style = neonText(Accent, 12f)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeonButton("📂 استيراد ملف WireGuard (.conf)") { filePicker.launch(arrayOf("*/*")) }
+                fileError?.let { Text(it, color = Danger, fontSize = 12.sp) }
                 OutlinedTextField(
-                    input, { input = it }, label = { Text("إعدادات WireGuard أو رابط vless://") },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    input, { input = it }, label = { Text("أو الصق إعدادات WireGuard / رابط vless://") },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 220.dp),
                 )
                 OutlinedButton(onClick = { pick = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(country?.let { "${flag(it.code)}  ${it.nameAr}" } ?: "اختار دولة السيرفر", color = if (country != null) Color.White else Accent)
