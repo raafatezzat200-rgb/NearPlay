@@ -55,6 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/*.apk NearPlay.apk
-          gh release create "build-${{ github.run_number }}" NearPlay.apk \
-            --title "NearPlay build ${{ github.run_number }}" \
-            --notes "حمّل NearPlay.apk وسطّبه على موبايلك." --latest
+          cp NearPlay.apk Top10.apk
+          gh release create "build-${{ github.run_number }}" Top10.apk \
+            --title "Top10 build ${{ github.run_number }}" \
+            --notes "حمّل Top10.apk وسطّبه على موبايلك." --latest

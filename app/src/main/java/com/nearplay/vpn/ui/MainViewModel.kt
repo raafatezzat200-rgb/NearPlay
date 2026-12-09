@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -35,6 +36,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val alert = VpnController.alert
 
     private val allServers = MutableStateFlow<List<ServerWithPing>>(emptyList())
+    /** كل السيرفرات بالبينج (من غير فلترة) — لعدّ السيرفرات في كل دولة */
+    val allServersState: StateFlow<List<ServerWithPing>> = allServers.asStateFlow()
     private var gameDomains: List<String> = emptyList()
 
     val loading = MutableStateFlow(false)

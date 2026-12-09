@@ -42,7 +42,7 @@ object NotificationHelper {
             is VpnState.Connecting -> "جاري الاتصال…" to state.server
             is VpnState.Reconnecting -> "إعادة الاتصال…" to state.server
             VpnState.Measuring -> "قياس البينج…" to null
-            else -> "NearPlay" to null
+            else -> "Top10" to null
         }
         val body = buildString {
             server?.let { append(it.name) }

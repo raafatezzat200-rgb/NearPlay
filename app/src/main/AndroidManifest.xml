@@ -22,7 +22,7 @@
         android:name=".App"
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
-        android:label="NearPlay"
+        android:label="Top10"
         android:supportsRtl="true"
         android:theme="@style/Theme.NearPlay">
 

@@ -12,17 +12,27 @@ android {
         applicationId = "com.nearplay.vpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         // معمارية الموبايلات الحديثة + x86_64 للمحاكي
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+
+    // مفتاح توقيع ثابت: عشان كل نسخة جديدة تتسطّب فوق القديمة من غير مسح.
+    // ملحوظة: المفتاح موجود في المستودع، وده مناسب للاستخدام الشخصي. قبل النشر على المتجر اعمل مفتاح خاص وسرّي.
+    signingConfigs {
+        create("top10") {
+            storeFile = file("top10.jks")
+            storePassword = "53869e4bdb48b9ab53ffb87927196f1f"
+            keyAlias = "top10"
+            keyPassword = "53869e4bdb48b9ab53ffb87927196f1f"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // للتجربة: نسخة release موقعة بمفتاح debug. قبل النشر الفعلي اعمل مفتاح خاص بيك.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("top10")
         }
     }
 

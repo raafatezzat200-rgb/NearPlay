@@ -1,6 +1,5 @@
 package com.nearplay.vpn.data
 
-import com.nearplay.vpn.data.AppSettings
 import com.nearplay.vpn.model.Server
 import com.nearplay.vpn.model.ServerWithPing
 
@@ -22,6 +21,8 @@ object ProximityFilter {
     /** السيرفرات المسموحة حسب الدول/المناطق/البروتوكول (قبل القياس) */
     fun policyAllows(server: Server, s: AppSettings): Boolean {
         if (s.protocolFilter != null && server.protocol != s.protocolFilter) return false
+        // اختيار دولة بعينها بيتقدّم على فلاتر المناطق والدول المحجوبة
+        s.preferredCountry?.let { return server.country.equals(it, ignoreCase = true) }
         if (server.country.uppercase() in s.blockedCountries.map { it.uppercase() }) return false
         val regions = s.allowedRegionSet
         if (regions.isNotEmpty() && (server.region == null || server.region !in regions)) return false

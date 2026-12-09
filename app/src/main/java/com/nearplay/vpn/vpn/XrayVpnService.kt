@@ -118,7 +118,7 @@ class XrayVpnService : VpnService() {
 
     private fun buildTun(s: AppSettings): ParcelFileDescriptor? {
         val b = Builder()
-            .setSession("NearPlay")
+            .setSession("Top10")
             .setMtu(1500)
             .addAddress("10.111.0.2", 30)
             .addRoute("0.0.0.0", 0)

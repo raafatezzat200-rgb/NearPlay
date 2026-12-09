@@ -17,6 +17,7 @@ data class AppSettings(
     val autoSelect: Boolean = true,
     val selectedServerId: String? = null,
     val protocolFilter: Protocol? = null,          // null = الكل
+    val preferredCountry: String? = null,          // دولة مختارة (NL, PL ...) — null = أقرب سيرفر في أي دولة
     // ---- نظام القرب ----
     val maxPingMs: Int = 100,                      // حد البينج (80 / 100 / ...)
     val allowedRegions: Set<String> = emptySet(),  // فاضي = كل المناطق
@@ -65,6 +66,7 @@ class SettingsStore private constructor(ctx: Context) {
             autoSelect = prefs.getBoolean("autoSelect", d.autoSelect),
             selectedServerId = prefs.getString("selectedServerId", null),
             protocolFilter = prefs.getString("protocolFilter", null)?.let { runCatching { Protocol.valueOf(it) }.getOrNull() },
+            preferredCountry = prefs.getString("preferredCountry", null),
             maxPingMs = prefs.getInt("maxPingMs", d.maxPingMs),
             allowedRegions = prefs.getStringSet("allowedRegions", d.allowedRegions)!!.toSet(),
             blockedCountries = prefs.getStringSet("blockedCountries", d.blockedCountries)!!.toSet(),
@@ -87,6 +89,7 @@ class SettingsStore private constructor(ctx: Context) {
             .putBoolean("autoSelect", s.autoSelect)
             .putString("selectedServerId", s.selectedServerId)
             .putString("protocolFilter", s.protocolFilter?.name)
+            .putString("preferredCountry", s.preferredCountry)
             .putInt("maxPingMs", s.maxPingMs)
             .putStringSet("allowedRegions", HashSet(s.allowedRegions))
             .putStringSet("blockedCountries", HashSet(s.blockedCountries))

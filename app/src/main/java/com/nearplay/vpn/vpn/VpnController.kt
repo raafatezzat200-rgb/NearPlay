@@ -10,6 +10,7 @@ import com.nearplay.vpn.data.AppSettings
 import com.nearplay.vpn.data.PingTester
 import com.nearplay.vpn.data.ProximityFilter
 import com.nearplay.vpn.data.SettingsStore
+import com.nearplay.vpn.model.Countries
 import com.nearplay.vpn.model.LiveStats
 import com.nearplay.vpn.model.Protocol
 import com.nearplay.vpn.model.Server
@@ -113,7 +114,13 @@ object VpnController {
         if (active != null) stopActive()
 
         val pool = all.filter { ProximityFilter.policyAllows(it, s) }
-        if (pool.isEmpty()) return fail("مفيش سيرفرات مسموحة حسب فلتر المناطق/الدول/البروتوكول. راجع الفلاتر أو ضيف سيرفرات.")
+        if (pool.isEmpty()) {
+            val country = Countries.find(s.preferredCountry)
+            return fail(
+                if (country != null) "مفيش سيرفرات في ${country.nameAr} لسه. ضيف سيرفر في الدولة دي من شاشة السيرفرات (+) أو اختار دولة تانية."
+                else "مفيش سيرفرات مسموحة حسب فلتر المناطق/الدول/البروتوكول. راجع الفلاتر أو ضيف سيرفرات."
+            )
+        }
 
         // 1) قياس حقيقي جديد قبل الاتصال
         update(VpnState.Measuring)

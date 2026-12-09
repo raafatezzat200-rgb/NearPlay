@@ -3,8 +3,8 @@ package com.nearplay.vpn.ui
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,31 +28,35 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,10 +71,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nearplay.vpn.model.Countries
+import com.nearplay.vpn.model.Country
 import com.nearplay.vpn.model.LiveStats
 import com.nearplay.vpn.model.Protocol
 import com.nearplay.vpn.model.Proximity
@@ -92,22 +99,24 @@ fun MainScreen(vm: MainViewModel, onToggleConnection: () -> Unit) {
         message?.let { snackbar.showSnackbar(it); vm.message.value = null }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            NavigationBar(containerColor = Surface1) {
-                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Default.Home, null) }, label = { Text("الرئيسية") })
-                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Default.List, null) }, label = { Text("السيرفرات") })
-                NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Default.Settings, null) }, label = { Text("الإعدادات") })
-            }
-        },
-    ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            when (tab) {
-                0 -> HomeScreen(vm, onToggleConnection)
-                1 -> ServersScreen(vm)
-                else -> SettingsScreen(vm)
+    Box(Modifier.fillMaxSize().background(BackgroundGradient)) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                NavigationBar(containerColor = Surface1.copy(alpha = 0.92f)) {
+                    NavTab(tab == 0, "الرئيسية", Icons.Outlined.Home) { tab = 0 }
+                    NavTab(tab == 1, "السيرفرات", Icons.Outlined.List) { tab = 1 }
+                    NavTab(tab == 2, "الإعدادات", Icons.Outlined.Settings) { tab = 2 }
+                }
+            },
+        ) { pad ->
+            Box(Modifier.padding(pad).fillMaxSize()) {
+                when (tab) {
+                    0 -> HomeScreen(vm, onToggleConnection)
+                    1 -> ServersScreen(vm)
+                    else -> SettingsScreen(vm)
+                }
             }
         }
     }
@@ -115,11 +124,25 @@ fun MainScreen(vm: MainViewModel, onToggleConnection: () -> Unit) {
     alert?.let { text ->
         AlertDialog(
             onDismissRequest = vm::clearAlert,
-            confirmButton = { TextButton(onClick = vm::clearAlert) { Text("تمام") } },
-            title = { Text("تنبيه") },
+            containerColor = Surface1,
+            confirmButton = { TextButton(onClick = vm::clearAlert) { Text("تمام", color = Accent) } },
+            title = { Text("تنبيه", style = neonText(Accent, 12f)) },
             text = { Text(text) },
         )
     }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.NavTab(
+    selected: Boolean, label: String, icon: ImageVector, onClick: () -> Unit,
+) {
+    NavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        icon = { NeonIcon(icon, label, if (selected) Accent else TextDim, glow = selected) },
+        label = { Text(label, style = if (selected) neonText(Accent, 10f) else neonText(TextDim, 0f)) },
+        colors = NavigationBarItemDefaults.colors(indicatorColor = AccentAlt.copy(alpha = 0.16f)),
+    )
 }
 
 // ============================================================== الرئيسية
@@ -130,17 +153,21 @@ fun HomeScreen(vm: MainViewModel, onToggle: () -> Unit) {
     val stats by vm.stats.collectAsState()
     val s by vm.settings.collectAsState()
     val outcome by vm.outcome.collectAsState()
+    val all by vm.allServersState.collectAsState()
+    var pickCountry by remember { mutableStateOf(false) }
 
     val (statusText, color) = when (state) {
         is VpnState.Connected -> "متصل" to Accent
-        is VpnState.Connecting -> "جاري الاتصال…" to Warn
-        is VpnState.Reconnecting -> "إعادة الاتصال…" to Warn
-        VpnState.Measuring -> "بنقيس البينج…" to Warn
+        is VpnState.Connecting -> "جاري الاتصال…" to AccentAlt
+        is VpnState.Reconnecting -> "إعادة الاتصال…" to AccentAlt
+        VpnState.Measuring -> "بنقيس البينج…" to AccentAlt
         is VpnState.Error -> "فشل الاتصال" to Danger
         VpnState.Disconnected -> "غير متصل" to TextDim
     }
-    val ringColor by animateColorAsState(color, label = "ring")
+    val statusColor by animateColorAsState(color, label = "status")
     val busy = state is VpnState.Connecting || state is VpnState.Reconnecting || state == VpnState.Measuring
+    val connected = state is VpnState.Connected
+    val intensity by animateFloatAsState(if (connected) 1f else if (busy) 0.6f else 0.25f, label = "glow")
     val connectedServer = when (val st = state) {
         is VpnState.Connected -> st.server
         is VpnState.Connecting -> st.server
@@ -152,78 +179,118 @@ fun HomeScreen(vm: MainViewModel, onToggle: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("NearPlay", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Accent)
-        Spacer(Modifier.height(24.dp))
+        Text("Top10", fontSize = 30.sp, fontWeight = FontWeight.Black, style = neonText(Accent, 28f))
+        Text("Gaming VPN", fontSize = 12.sp, letterSpacing = 4.sp, style = neonText(AccentAlt, 14f))
+        Spacer(Modifier.height(22.dp))
 
-        // زرار الاتصال الكبير
+        // زرار الاتصال الكبير بحلقة نيون
         Box(
-            Modifier.size(190.dp).clip(CircleShape)
-                .border(6.dp, ringColor, CircleShape)
-                .background(Surface1)
-                .clickable(onClick = onToggle),
+            Modifier.size(230.dp).neonRing(listOf(Accent, AccentAlt), intensity),
             contentAlignment = Alignment.Center,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (busy) CircularProgressIndicator(color = ringColor, modifier = Modifier.size(36.dp))
-                Text(
-                    if (state is VpnState.Connected || busy) "قطع" else "اتصال",
-                    fontSize = 28.sp, fontWeight = FontWeight.Bold, color = ringColor,
-                )
+            Box(
+                Modifier.size(170.dp).clip(CircleShape).background(Surface1).clickable(onClick = onToggle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (busy) CircularProgressIndicator(color = AccentAlt, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+                    else PowerGlyph(if (connected) Accent else TextDim.copy(alpha = 0.9f), 64.dp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (connected || busy) "قطع" else "اتصال",
+                        fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                        style = neonText(if (connected) Accent else Color.White, if (connected) 16f else 0f),
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Text(statusText, color = ringColor, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(12.dp))
+        Text(statusText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, style = neonText(statusColor, 14f))
         connectedServer?.let {
-            Text("${flag(it.country)} ${it.name} • ${it.protocol.label()}", color = TextDim, fontSize = 14.sp)
+            Text("${flag(it.country)} ${Countries.label(it)} • ${it.name} • ${it.protocol.label()}", color = TextDim, fontSize = 13.sp)
         }
         if (state is VpnState.Error) {
             Text((state as VpnState.Error).message, color = Danger, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         }
 
-        Spacer(Modifier.height(20.dp))
-        LiveStatsRow(stats, state is VpnState.Connected || state is VpnState.Reconnecting)
+        Spacer(Modifier.height(18.dp))
+        CountryCard(s.preferredCountry, all) { pickCountry = true }
 
-        Spacer(Modifier.height(16.dp))
-        // مفاتيح سريعة
-        Card(colors = CardDefaults.cardColors(containerColor = Surface1), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp)) {
-                QuickSwitch(
-                    "السيرفرات القريبة فقط",
-                    "حد البينج ${s.maxPingMs}ms • ممنوع التحويل لسيرفر بعيد",
-                    s.strictProximity,
-                ) { v -> vm.update { it.copy(strictProximity = v) } }
-                HorizontalDivider(color = Surface2)
-                QuickSwitch(
-                    "قفل السيرفر أثناء اللعب",
-                    "مفيش أي تبديل تلقائي لحد ما تقطع بنفسك",
-                    s.matchLock,
-                ) { v -> vm.update { it.copy(matchLock = v) } }
-                HorizontalDivider(color = Surface2)
-                QuickSwitch(
-                    "اختيار تلقائي لأقرب سيرفر",
-                    if (s.autoSelect) "هيتختار الأقل بينج والأكثر ثباتاً وقت الاتصال" else "مختار يدوياً من قائمة السيرفرات",
-                    s.autoSelect,
-                ) { v -> vm.update { it.copy(autoSelect = v) } }
+        Spacer(Modifier.height(12.dp))
+        LiveStatsRow(stats, connected || state is VpnState.Reconnecting)
+
+        Spacer(Modifier.height(12.dp))
+        NeonCard {
+            QuickSwitch(Icons.Outlined.LocationOn, "السيرفرات القريبة فقط", "حد البينج ${s.maxPingMs}ms • ممنوع التحويل لسيرفر بعيد", s.strictProximity) { v ->
+                vm.update { it.copy(strictProximity = v) }
             }
+            HorizontalDivider(color = Surface2)
+            QuickSwitch(Icons.Outlined.Lock, "قفل السيرفر أثناء اللعب", "مفيش أي تبديل تلقائي لحد ما تقطع بنفسك", s.matchLock) { v ->
+                vm.update { it.copy(matchLock = v) }
+            }
+            HorizontalDivider(color = Surface2)
+            QuickSwitch(
+                Icons.Outlined.Star, "اختيار تلقائي لأقرب سيرفر",
+                if (s.autoSelect) "الأقل بينج والأكثر ثباتاً وقت الاتصال" else "مختار يدوياً من قائمة السيرفرات",
+                s.autoSelect,
+            ) { v -> vm.update { it.copy(autoSelect = v) } }
         }
         Spacer(Modifier.height(10.dp))
         val best = outcome.visible.firstOrNull { it.ping?.ok == true }
         Text(
-            if (best != null) "أقرب سيرفر حالياً: ${flag(best.server.country)} ${best.server.name} (${best.ping?.medianMs}ms)"
-            else "مفيش سيرفر قريب ظاهر حالياً — راجع قائمة السيرفرات",
-            color = TextDim, fontSize = 13.sp,
+            if (best != null) "أقرب سيرفر حالياً: ${flag(best.server.country)} ${Countries.label(best.server)} — ${best.server.name} (${best.ping?.medianMs}ms)"
+            else "مفيش سيرفر ظاهر حالياً — راجع الدولة أو قائمة السيرفرات",
+            color = TextDim, fontSize = 12.sp,
         )
+    }
+
+    if (pickCountry) {
+        CountryPickerDialog(
+            servers = all,
+            selected = s.preferredCountry,
+            allowAuto = true,
+            onDismiss = { pickCountry = false },
+        ) { code ->
+            vm.update { it.copy(preferredCountry = code) }
+            pickCountry = false
+        }
+    }
+}
+
+@Composable
+private fun CountryCard(selected: String?, servers: List<ServerWithPing>, onClick: () -> Unit) {
+    val country = Countries.find(selected)
+    val inCountry = if (selected == null) servers else servers.filter { it.server.country.equals(selected, true) }
+    val best = inCountry.mapNotNull { it.ping?.takeIf { p -> p.ok }?.medianMs }.minOrNull()
+    NeonCard(Modifier.clickable(onClick = onClick)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (country != null) flag(country.code) else "🌐", fontSize = 30.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("الدولة", color = TextDim, fontSize = 12.sp)
+                Text(country?.nameAr ?: "تلقائي — أقرب دولة", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(
+                    when {
+                        inCountry.isEmpty() -> "مفيش سيرفرات هنا لسه"
+                        best != null -> "${inCountry.size} سيرفر • أحسن بينج ${best}ms"
+                        else -> "${inCountry.size} سيرفر"
+                    },
+                    color = if (inCountry.isEmpty()) Warn else TextDim, fontSize = 12.sp,
+                )
+            }
+            Text("تغيير", style = neonText(Accent, 10f), fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
 @Composable
 private fun LiveStatsRow(stats: LiveStats, active: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatBox("البينج", if (active) stats.pingMs?.let { "${it}ms" } ?: "—" else "—", pingColor(stats.pingMs), Modifier.weight(1f))
+        StatBox("البينج", if (active) stats.pingMs?.let { "${it}ms" } ?: "—" else "—", pingColor(if (active) stats.pingMs else null), Modifier.weight(1f))
         StatBox(
             "الثبات",
             if (active) stats.stability.label else "—",
-            when (stats.stability) {
+            if (!active) TextDim else when (stats.stability) {
                 Stability.STABLE -> Accent
                 Stability.UNSTABLE, Stability.LOSSY -> Warn
                 Stability.DOWN -> Danger
@@ -235,30 +302,134 @@ private fun LiveStatsRow(stats: LiveStats, active: Boolean) {
     }
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatBox("تحميل ↓", if (active) fmtSpeed(stats.downBps) else "—", Color.White, Modifier.weight(1f))
-        StatBox("رفع ↑", if (active) fmtSpeed(stats.upBps) else "—", Color.White, Modifier.weight(1f))
+        StatBox("تحميل ↓", if (active) fmtSpeed(stats.downBps) else "—", if (active) AccentAlt else TextDim, Modifier.weight(1f))
+        StatBox("رفع ↑", if (active) fmtSpeed(stats.upBps) else "—", if (active) AccentAlt else TextDim, Modifier.weight(1f))
     }
 }
 
 @Composable
 private fun StatBox(title: String, value: String, valueColor: Color, modifier: Modifier, sub: String? = null) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Surface1)) {
-        Column(Modifier.padding(12.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    NeonCard(modifier, padding = 12) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, color = TextDim, fontSize = 12.sp)
-            Text(value, color = valueColor, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, style = neonText(valueColor, if (valueColor == TextDim) 0f else 14f))
             sub?.let { Text(it, color = TextDim, fontSize = 11.sp) }
         }
     }
 }
 
 @Composable
-private fun QuickSwitch(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun QuickSwitch(icon: ImageVector, title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        NeonIcon(icon, null, if (checked) Accent else TextDim, size = 22.dp, glow = checked)
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(sub, color = TextDim, fontSize = 12.sp)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        NeonSwitch(checked, onChange)
+    }
+}
+
+@Composable
+private fun NeonSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Switch(
+        checked = checked, onCheckedChange = onChange,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = AccentAlt,
+            checkedBorderColor = Accent,
+            uncheckedThumbColor = TextDim,
+            uncheckedTrackColor = Surface2,
+            uncheckedBorderColor = Surface2,
+        ),
+    )
+}
+
+@Composable
+private fun NeonCard(modifier: Modifier = Modifier, padding: Int = 14, content: @Composable () -> Unit) {
+    Box(
+        modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Surface1.copy(alpha = 0.85f))
+            .neonBorder()
+            .padding(padding.dp)
+    ) {
+        Column { content() }
+    }
+}
+
+// ============================================================== اختيار الدولة
+
+@Composable
+fun CountryPickerDialog(
+    servers: List<ServerWithPing>,
+    selected: String?,
+    allowAuto: Boolean,
+    onDismiss: () -> Unit,
+    onSelect: (String?) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    // الدول اللي فيها سيرفرات تظهر الأول (مترتبة بالبينج)، وبعدها باقي الدول
+    val stats = remember(servers) {
+        servers.groupBy { it.server.country.uppercase() }.mapValues { (_, list) ->
+            list.size to list.mapNotNull { it.ping?.takeIf { p -> p.ok }?.medianMs }.minOrNull()
+        }
+    }
+    val extra = stats.keys.filter { Countries.find(it) == null }
+        .map { code -> Country(code, servers.first { it.server.country.equals(code, true) }.server.countryName.ifBlank { code }, Region.EU) }
+    val list = (Countries.all + extra)
+        .filter { query.isBlank() || it.nameAr.contains(query) || it.code.contains(query, true) }
+        .sortedWith(compareBy<Country>({ if (stats.containsKey(it.code)) 0 else 1 }, { stats[it.code]?.second ?: Int.MAX_VALUE }))
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface1,
+        title = { Text("اختار الدولة", style = neonText(Accent, 12f)) },
+        text = {
+            Column {
+                OutlinedTextField(query, { query = it }, label = { Text("بحث (هولندا، NL ...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    if (allowAuto && query.isBlank()) {
+                        item {
+                            CountryRow("🌐", "تلقائي — أقرب دولة", "${servers.size} سيرفر", selected == null, true) { onSelect(null) }
+                        }
+                    }
+                    items(list, key = { it.code }) { c ->
+                        val st = stats[c.code]
+                        CountryRow(
+                            flag(c.code), c.nameAr,
+                            when {
+                                st == null -> "${c.region.label} • مفيش سيرفر"
+                                st.second != null -> "${c.region.label} • ${st.first} سيرفر • ${st.second}ms"
+                                else -> "${c.region.label} • ${st.first} سيرفر"
+                            },
+                            selected.equals(c.code, true), st != null,
+                        ) { onSelect(c.code) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق", color = Accent) } },
+    )
+}
+
+@Composable
+private fun CountryRow(flagText: String, name: String, sub: String, selected: Boolean, available: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(if (selected) AccentAlt.copy(alpha = 0.18f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(flagText, fontSize = 24.sp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, fontWeight = FontWeight.SemiBold, color = if (available) Color.White else TextDim)
+            Text(sub, color = if (available) Accent.copy(alpha = 0.85f) else TextDim, fontSize = 11.sp)
+        }
+        if (selected) Text("✓", style = neonText(Accent, 12f), fontSize = 18.sp)
     }
 }
 
@@ -271,53 +442,50 @@ fun ServersScreen(vm: MainViewModel) {
     val outcome by vm.outcome.collectAsState()
     val total by vm.totalServers.collectAsState()
     val loading by vm.loading.collectAsState()
+    val all by vm.allServersState.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
+    var pickCountry by remember { mutableStateOf(false) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("السيرفرات", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                IconButton(onClick = { vm.refresh() }) { Icon(Icons.Default.Refresh, "إعادة القياس") }
-                IconButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "إضافة سيرفر") }
+                Text("السيرفرات", fontSize = 22.sp, fontWeight = FontWeight.Bold, style = neonText(Accent, 16f), modifier = Modifier.weight(1f))
+                if (loading) CircularProgressIndicator(Modifier.size(22.dp), color = AccentAlt, strokeWidth = 2.dp)
+                IconButton(onClick = { vm.refresh() }) { NeonIcon(Icons.Outlined.Refresh, "إعادة القياس", Accent) }
+                IconButton(onClick = { showAdd = true }) { NeonIcon(Icons.Outlined.Add, "إضافة سيرفر", AccentAlt) }
             }
         }
+        item { CountryCard(s.preferredCountry, all) { pickCountry = true } }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Surface1)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("حد البينج الأقصى", fontWeight = FontWeight.SemiBold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(40, 60, 80, 100, 150).forEach { v ->
-                            FilterChip(
-                                selected = s.maxPingMs == v,
-                                onClick = { vm.update { it.copy(maxPingMs = v) } },
-                                label = { Text("${v}ms") },
-                            )
-                        }
+            NeonCard {
+                Text("حد البينج الأقصى", fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(40, 60, 80, 100, 150).forEach { v ->
+                        NeonChip(s.maxPingMs == v, "${v}ms") { vm.update { it.copy(maxPingMs = v) } }
                     }
-                    Text("البروتوكول", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(s.protocolFilter == null, { vm.update { it.copy(protocolFilter = null) } }, { Text("الكل") })
-                        FilterChip(s.protocolFilter == Protocol.WIREGUARD, { vm.update { it.copy(protocolFilter = Protocol.WIREGUARD) } }, { Text("WireGuard") })
-                        FilterChip(s.protocolFilter == Protocol.XRAY, { vm.update { it.copy(protocolFilter = Protocol.XRAY) } }, { Text("Xray") })
-                    }
-                    Text(
-                        "ظاهر ${outcome.visible.size} من $total" +
-                            (if (outcome.hiddenByPing > 0) " • ${outcome.hiddenByPing} بعيد اتحجب" else "") +
-                            (if (outcome.hiddenByRegion > 0) " • ${outcome.hiddenByRegion} محجوب بالمنطقة" else ""),
-                        color = TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
-                    )
-                    if (!s.strictProximity) {
-                        Text("وضع \"القريب فقط\" مقفول: السيرفرات البعيدة ظاهرة ومسموحة.", color = Warn, fontSize = 12.sp)
-                    }
+                }
+                Text("البروتوكول", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NeonChip(s.protocolFilter == null, "الكل") { vm.update { it.copy(protocolFilter = null) } }
+                    NeonChip(s.protocolFilter == Protocol.WIREGUARD, "WireGuard") { vm.update { it.copy(protocolFilter = Protocol.WIREGUARD) } }
+                    NeonChip(s.protocolFilter == Protocol.XRAY, "Xray") { vm.update { it.copy(protocolFilter = Protocol.XRAY) } }
+                }
+                Text(
+                    "ظاهر ${outcome.visible.size} من $total" +
+                        (if (outcome.hiddenByPing > 0) " • ${outcome.hiddenByPing} بعيد اتحجب" else "") +
+                        (if (outcome.hiddenByRegion > 0) " • ${outcome.hiddenByRegion} بره الدولة/المنطقة" else ""),
+                    color = TextDim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+                )
+                if (!s.strictProximity) {
+                    Text("وضع \"القريب فقط\" مقفول: السيرفرات البعيدة ظاهرة ومسموحة.", color = Warn, fontSize = 12.sp)
                 }
             }
         }
         if (outcome.visible.isEmpty() && !loading) {
             item {
                 Text(
-                    if (total == 0) "مفيش سيرفرات. اضغط + وضيف سيرفر (إعدادات WireGuard أو رابط vless) أو حط رابط قائمة من الإعدادات."
-                    else "كل السيرفرات اتحجبت بالفلاتر الحالية.",
+                    if (total == 0) "مفيش سيرفرات. دوس + وضيف سيرفر (إعدادات WireGuard أو رابط vless) أو حط رابط قائمة من الإعدادات."
+                    else "مفيش سيرفرات ظاهرة بالدولة/الفلاتر الحالية.",
                     color = TextDim, modifier = Modifier.padding(16.dp),
                 )
             }
@@ -332,28 +500,49 @@ fun ServersScreen(vm: MainViewModel) {
         }
     }
 
-    if (showAdd) AddServerDialog(onDismiss = { showAdd = false }) { input, cc, cn, city, region ->
-        if (vm.addManualServer(input, cc, cn, city, region)) showAdd = false
+    if (showAdd) AddServerDialog(all, onDismiss = { showAdd = false }) { input, country, city ->
+        if (vm.addManualServer(input, country.code, country.nameAr, city, country.region)) showAdd = false
     }
+    if (pickCountry) {
+        CountryPickerDialog(all, s.preferredCountry, allowAuto = true, onDismiss = { pickCountry = false }) { code ->
+            vm.update { it.copy(preferredCountry = code) }
+            pickCountry = false
+        }
+    }
+}
+
+@Composable
+private fun NeonChip(selected: Boolean, label: String, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected, onClick = onClick,
+        label = { Text(label, style = if (selected) neonText(Accent, 10f) else neonText(TextDim, 0f)) },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = Surface2,
+            selectedContainerColor = AccentAlt.copy(alpha = 0.22f),
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true, selected = selected,
+            borderColor = Surface2, selectedBorderColor = Accent,
+        ),
+    )
 }
 
 @Composable
 private fun ServerRow(sp: ServerWithPing, selected: Boolean, onClick: () -> Unit, onDelete: (() -> Unit)?) {
     val prox = sp.proximity
-    Card(
-        Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = if (selected) Surface2 else Surface1),
-        shape = RoundedCornerShape(14.dp),
+    NeonCard(
+        Modifier.clickable(onClick = onClick).then(if (selected) Modifier.neonBorder(alpha = 1f) else Modifier),
+        padding = 12,
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(flag(sp.server.country), fontSize = 26.sp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(sp.server.name, fontWeight = FontWeight.SemiBold)
                 Text(
                     listOfNotNull(
-                        sp.server.countryName.ifBlank { null },
-                        sp.server.region?.label,
+                        Countries.label(sp.server),
+                        sp.server.city.ifBlank { null },
                         sp.server.protocol.label(),
                         if (sp.server.manual) "يدوي" else null,
                     ).joinToString(" • "),
@@ -369,25 +558,26 @@ private fun ServerRow(sp: ServerWithPing, selected: Boolean, onClick: () -> Unit
                         !p.ok -> "لا يستجيب"
                         else -> "${p.medianMs}ms"
                     },
-                    color = proxColor(prox), fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold, fontSize = 14.sp, style = neonText(proxColor(prox), 12f),
                 )
                 Text(prox.label, color = TextDim, fontSize = 11.sp)
             }
             if (onDelete != null) {
-                IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "حذف", tint = TextDim) }
+                IconButton(onClick = onDelete) { NeonIcon(Icons.Outlined.Delete, "حذف", Danger, size = 20.dp, glow = false) }
             }
         }
     }
 }
 
-/** مؤشر القرب: 4 أعمدة زي إشارة الشبكة */
+/** مؤشر القرب: 4 أعمدة نيون زي إشارة الشبكة */
 @Composable
 private fun SignalBars(p: Proximity) {
+    val c = proxColor(p)
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         for (i in 1..4) {
             Box(
-                Modifier.width(5.dp).height((5 + i * 4).dp).clip(RoundedCornerShape(1.dp))
-                    .background(if (i <= p.bars) proxColor(p) else Surface2)
+                Modifier.width(5.dp).height((5 + i * 4).dp).clip(RoundedCornerShape(2.dp))
+                    .background(if (i <= p.bars) c else Surface2)
             )
         }
     }
@@ -395,42 +585,52 @@ private fun SignalBars(p: Proximity) {
 
 @Composable
 private fun AddServerDialog(
+    servers: List<ServerWithPing>,
     onDismiss: () -> Unit,
-    onAdd: (String, String, String, String, Region?) -> Unit,
+    onAdd: (String, Country, String) -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    var cc by remember { mutableStateOf("") }
-    var cn by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("") }
-    var region by remember { mutableStateOf<Region?>(null) }
+    var country by remember { mutableStateOf<Country?>(null) }
+    var pick by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إضافة سيرفر") },
+        containerColor = Surface1,
+        title = { Text("إضافة سيرفر", style = neonText(Accent, 12f)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(input, { input = it }, label = { Text("إعدادات WireGuard أو رابط vless://") },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp))
-                OutlinedTextField(cc, { cc = it.take(2) }, label = { Text("كود الدولة (PL, DE, EG)") }, singleLine = true)
-                OutlinedTextField(cn, { cn = it }, label = { Text("اسم الدولة") }, singleLine = true)
-                OutlinedTextField(city, { city = it }, label = { Text("المدينة") }, singleLine = true)
-                Text("المنطقة", modifier = Modifier.padding(top = 6.dp))
-                RegionChips(selected = setOfNotNull(region?.code)) { code ->
-                    region = Region.parse(code).takeIf { it != region }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    input, { input = it }, label = { Text("إعدادات WireGuard أو رابط vless://") },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                )
+                OutlinedButton(onClick = { pick = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(country?.let { "${flag(it.code)}  ${it.nameAr}" } ?: "اختار دولة السيرفر", color = if (country != null) Color.White else Accent)
                 }
+                OutlinedTextField(city, { city = it }, label = { Text("المدينة (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { Button(onClick = { onAdd(input, cc, cn, city, region) }, enabled = input.isNotBlank()) { Text("إضافة") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
+        confirmButton = {
+            Button(
+                onClick = { country?.let { onAdd(input, it, city) } },
+                enabled = input.isNotBlank() && country != null,
+                colors = ButtonDefaults.buttonColors(containerColor = AccentAlt),
+            ) { Text("إضافة") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", color = TextDim) } },
     )
+    if (pick) {
+        CountryPickerDialog(servers, country?.code, allowAuto = false, onDismiss = { pick = false }) { code ->
+            country = Countries.find(code)
+            pick = false
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RegionChips(selected: Set<String>, onToggle: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Region.values().forEach { r ->
-            FilterChip(selected = r.code in selected, onClick = { onToggle(r.code) }, label = { Text(r.label) })
-        }
+        Region.values().forEach { r -> NeonChip(r.code in selected, r.label) { onToggle(r.code) } }
     }
 }
 
@@ -446,10 +646,10 @@ fun SettingsScreen(vm: MainViewModel) {
     var gameCountries by remember(s.gameGeoCountries) { mutableStateOf(s.gameGeoCountries.joinToString(", ")) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("الإعدادات", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("الإعدادات", fontSize = 22.sp, fontWeight = FontWeight.Bold, style = neonText(Accent, 16f))
 
         Section("القرب الجغرافي") {
-            Text("المناطق المسموحة (لو مفيش اختيار = كل المناطق)", color = TextDim, fontSize = 12.sp)
+            Text("المناطق المسموحة لما الدولة على \"تلقائي\" (من غير اختيار = كل المناطق)", color = TextDim, fontSize = 12.sp)
             RegionChips(selected = s.allowedRegions) { code ->
                 vm.update { st -> st.copy(allowedRegions = if (code in st.allowedRegions) st.allowedRegions - code else st.allowedRegions + code) }
             }
@@ -458,16 +658,16 @@ fun SettingsScreen(vm: MainViewModel) {
                 label = { Text("دول محجوبة بالكامل (مثال: US, BR, JP)") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
             )
-            OutlinedButton(onClick = { vm.update { it.copy(blockedCountries = parseCodes(blocked, upper = true)) } }) { Text("حفظ الدول المحجوبة") }
+            NeonButton("حفظ الدول المحجوبة") { vm.update { it.copy(blockedCountries = parseCodes(blocked, upper = true)) } }
         }
 
         Section("تطبيقات اللعب و Split Tunneling") {
             SettingSwitch("وضع الألعاب", "الـ VPN يشتغل للألعاب المختارة بس، وباقي التطبيقات تطلع مباشرة", s.gameMode) { v ->
                 vm.update { it.copy(gameMode = v) }
             }
-            OutlinedButton(onClick = { picker = "games" }, enabled = s.gameMode) { Text("اختيار الألعاب (${s.gameApps.size})") }
+            NeonButton("اختيار الألعاب (${s.gameApps.size})", enabled = s.gameMode) { picker = "games" }
             Text("استثناء تطبيقات من الـ VPN (لما وضع الألعاب مقفول)", color = TextDim, fontSize = 12.sp)
-            OutlinedButton(onClick = { picker = "excluded" }, enabled = !s.gameMode) { Text("التطبيقات المستثناة (${s.excludedApps.size})") }
+            NeonButton("التطبيقات المستثناة (${s.excludedApps.size})", enabled = !s.gameMode) { picker = "excluded" }
         }
 
         Section("فلتر اتصالات اللعبة (Xray فقط)") {
@@ -482,7 +682,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 label = { Text("الدول المسموحة (eg, sa, ae ...)") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
             )
-            OutlinedButton(onClick = { vm.update { it.copy(gameGeoCountries = parseCodes(gameCountries, upper = false)) } }) { Text("حفظ الدول") }
+            NeonButton("حفظ الدول") { vm.update { it.copy(gameGeoCountries = parseCodes(gameCountries, upper = false)) } }
         }
 
         Section("الاتصال و Kill Switch") {
@@ -490,19 +690,19 @@ fun SettingsScreen(vm: MainViewModel) {
                 vm.update { it.copy(autoReconnect = v) }
             }
             Text(
-                "الـ Kill Switch الكامل في أندرويد بيتفعّل من النظام: افتح إعدادات الـ VPN ← NearPlay ← فعّل " +
+                "الـ Kill Switch الكامل في أندرويد بيتفعّل من النظام: افتح إعدادات الـ VPN ← Top10 ← فعّل " +
                     "\"VPN دائم التشغيل\" و\"حظر الاتصالات بدون VPN\". كده أي حركة بتتمنع لو النفق وقع.",
                 color = TextDim, fontSize = 12.sp,
             )
-            Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) {
-                Text("فتح إعدادات الـ VPN في النظام")
+            NeonButton("فتح إعدادات الـ VPN في النظام") {
+                ctx.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
 
         Section("مصدر السيرفرات") {
             Text("رابط ملف servers.json (اختياري). السيرفرات اليدوية بتفضل موجودة دايماً.", color = TextDim, fontSize = 12.sp)
             OutlinedTextField(url, { url = it }, label = { Text("https://...") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedButton(onClick = { vm.update { it.copy(serverUrl = url.trim()) }; vm.refresh() }) { Text("حفظ وتحديث") }
+            NeonButton("حفظ وتحديث") { vm.update { it.copy(serverUrl = url.trim()) }; vm.refresh() }
         }
     }
 
@@ -520,10 +720,20 @@ fun SettingsScreen(vm: MainViewModel) {
 }
 
 @Composable
+private fun NeonButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick, enabled = enabled,
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (enabled) NeonGradient else androidx.compose.ui.graphics.SolidColor(Surface2)),
+    ) {
+        Text(text, style = if (enabled) neonText(Accent, 8f) else neonText(TextDim, 0f))
+    }
+}
+
+@Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = Surface1), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, color = Accent)
+    NeonCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontWeight = FontWeight.Bold, style = neonText(AccentAlt, 12f))
             content()
         }
     }
@@ -536,7 +746,7 @@ private fun SettingSwitch(title: String, sub: String?, checked: Boolean, onChang
             Text(title)
             sub?.let { Text(it, color = TextDim, fontSize = 12.sp) }
         }
-        Switch(checked, onChange)
+        NeonSwitch(checked, onChange)
     }
 }
 
@@ -555,13 +765,14 @@ private fun AppPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        containerColor = Surface1,
+        title = { Text(title, style = neonText(Accent, 12f)) },
         text = {
             Column {
                 OutlinedTextField(query, { query = it }, label = { Text("بحث") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 val list = apps
                 if (list == null) {
-                    CircularProgressIndicator(Modifier.padding(16.dp))
+                    CircularProgressIndicator(Modifier.padding(16.dp), color = AccentAlt)
                 } else {
                     val filtered = list.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) }
                     LazyColumn(Modifier.heightIn(max = 380.dp)) {
@@ -572,7 +783,10 @@ private fun AppPickerDialog(
                                 }.padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Checkbox(a.pkg in chosen, onCheckedChange = null)
+                                Checkbox(
+                                    a.pkg in chosen, onCheckedChange = null,
+                                    colors = CheckboxDefaults.colors(checkedColor = AccentAlt, checkmarkColor = Color.White),
+                                )
                                 Column {
                                     Text(a.label)
                                     Text(a.pkg, color = TextDim, fontSize = 11.sp)
@@ -583,8 +797,10 @@ private fun AppPickerDialog(
                 }
             }
         },
-        confirmButton = { Button(onClick = { onDone(chosen) }) { Text("حفظ") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
+        confirmButton = {
+            Button(onClick = { onDone(chosen) }, colors = ButtonDefaults.buttonColors(containerColor = AccentAlt)) { Text("حفظ") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء", color = TextDim) } },
     )
 }
 
