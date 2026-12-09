@@ -239,6 +239,9 @@ object VpnController {
         var lastT = SystemClock.elapsedRealtime()
         val window = ArrayDeque<Int>()        // -1 = قياس فاشل
         var consecutiveFails = 0
+        var lastWgRx = -1L
+        var lastWgTx = -1L
+        var stalledTicks = 0
 
         while (currentCoroutineContext().isActive) {
             delay(2000)
@@ -254,6 +257,22 @@ object VpnController {
             val loss = (window.size - oks.size) * 100 / window.size
             val jitter = if (oks.size < 2) 0 else oks.zipWithNext { a, b -> abs(a - b) }.average().toInt()
             consecutiveFails = if (p.ok) 0 else consecutiveFails + 1
+
+            // WireGuard: لو بنبعت بيانات ومفيش أي رد من السيرفر لمدة ~12 ثانية = النفق واقف
+            if (srv.protocol == Protocol.WIREGUARD) {
+                val c = WireGuardManager.counters(app)
+                if (c != null) {
+                    val (wgRx, wgTx) = c
+                    val sending = lastWgTx >= 0 && wgTx > lastWgTx
+                    val receiving = lastWgRx >= 0 && wgRx > lastWgRx
+                    stalledTicks = if (sending && !receiving) stalledTicks + 1 else 0
+                    lastWgRx = wgRx; lastWgTx = wgTx
+                    if (stalledTicks >= 6) {
+                        stalledTicks = 0
+                        consecutiveFails = DEAD_AFTER_FAILS
+                    }
+                }
+            }
 
             // سرعة التحميل/الرفع: كل حركة النفق المشفّرة بتعدي من عملية تطبيقنا
             val now = SystemClock.elapsedRealtime()

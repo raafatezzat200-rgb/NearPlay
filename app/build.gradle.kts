@@ -12,8 +12,8 @@ android {
         applicationId = "com.nearplay.vpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.5.0"
         // معمارية الموبايلات الحديثة + x86_64 للمحاكي
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
