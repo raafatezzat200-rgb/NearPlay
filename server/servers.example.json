@@ -1,0 +1,54 @@
+{
+  "_comment": "قالب فقط — مش سيرفرات حقيقية. استبدل كل القيم باللي طبعها setup-server.sh، وارفع الملف (مثلاً على GitHub) وحط رابطه الـ raw في إعدادات التطبيق.",
+  "gameDomains": [
+    "REPLACE_WITH_GAME_LOGIN_DOMAIN.com"
+  ],
+  "servers": [
+    {
+      "id": "pl-warsaw-wg",
+      "name": "Warsaw WireGuard",
+      "country": "PL",
+      "countryName": "Poland",
+      "city": "Warsaw",
+      "region": "EU",
+      "protocol": "wireguard",
+      "host": "SERVER_PUBLIC_IP",
+      "pingPort": 443,
+      "wgConfig": "[Interface]\nPrivateKey = CLIENT_PRIVATE_KEY\nAddress = 10.66.66.2/32\nDNS = 1.1.1.1, 8.8.8.8\nMTU = 1420\n\n[Peer]\nPublicKey = SERVER_PUBLIC_KEY\nEndpoint = SERVER_PUBLIC_IP:51820\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 25"
+    },
+    {
+      "id": "pl-warsaw-xray",
+      "name": "Warsaw Reality",
+      "country": "PL",
+      "countryName": "Poland",
+      "city": "Warsaw",
+      "region": "EU",
+      "protocol": "xray",
+      "host": "SERVER_PUBLIC_IP",
+      "pingPort": 443,
+      "xrayOutbound": {
+        "protocol": "vless",
+        "settings": {
+          "vnext": [
+            {
+              "address": "SERVER_PUBLIC_IP",
+              "port": 443,
+              "users": [ { "id": "UUID", "encryption": "none", "flow": "xtls-rprx-vision" } ]
+            }
+          ]
+        },
+        "streamSettings": {
+          "network": "tcp",
+          "security": "reality",
+          "realitySettings": {
+            "serverName": "www.microsoft.com",
+            "fingerprint": "chrome",
+            "publicKey": "REALITY_PUBLIC_KEY",
+            "shortId": "SHORT_ID",
+            "spiderX": "/"
+          }
+        }
+      }
+    }
+  ]
+}

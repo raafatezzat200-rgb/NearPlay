@@ -1,0 +1,106 @@
+package com.nearplay.vpn.ui
+
+import android.app.Application
+import android.content.Intent
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.nearplay.vpn.data.AppSettings
+import com.nearplay.vpn.data.PingTester
+import com.nearplay.vpn.data.ProximityFilter
+import com.nearplay.vpn.data.ServerImporter
+import com.nearplay.vpn.data.ServerRepository
+import com.nearplay.vpn.data.SettingsStore
+import com.nearplay.vpn.model.Region
+import com.nearplay.vpn.model.ServerWithPing
+import com.nearplay.vpn.vpn.VpnController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class AppEntry(val label: String, val pkg: String)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = SettingsStore.get(app)
+    private val repo = ServerRepository(app)
+
+    val settings: StateFlow<AppSettings> = store.flow
+    val vpnState = VpnController.state
+    val stats = VpnController.stats
+    val alert = VpnController.alert
+
+    private val allServers = MutableStateFlow<List<ServerWithPing>>(emptyList())
+    private var gameDomains: List<String> = emptyList()
+
+    val loading = MutableStateFlow(false)
+    val message = MutableStateFlow<String?>(null)
+
+    /** القائمة المعروضة بعد الفلترة والترتيب */
+    val outcome: StateFlow<ProximityFilter.Outcome> = combine(allServers, store.flow) { list, s ->
+        ProximityFilter.apply(list, s)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ProximityFilter.Outcome(emptyList(), 0, 0))
+
+    val totalServers: StateFlow<Int> = allServers.map { it.size }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    init { refresh() }
+
+    fun refresh() = viewModelScope.launch {
+        if (loading.value) return@launch
+        loading.value = true
+        try {
+            val res = repo.loadAll(store.current.serverUrl)
+            res.remoteError?.let { message.value = it }
+            gameDomains = res.list.gameDomains
+            allServers.value = res.list.servers.map { ServerWithPing(it, null) }
+            val pings = PingTester.measureAll(res.list.servers)
+            allServers.value = res.list.servers.map { ServerWithPing(it, pings[it.id]) }
+            if (res.list.servers.isEmpty()) {
+                message.value = "مفيش سيرفرات لسه. ضيف سيرفر يدوي أو حط رابط قائمة JSON من الإعدادات."
+            }
+        } catch (e: Exception) {
+            message.value = "خطأ في تحميل السيرفرات: ${e.message}"
+        } finally {
+            loading.value = false
+        }
+    }
+
+    fun connect() = VpnController.connect(allServers.value, store.current, gameDomains)
+    fun disconnect() = VpnController.disconnect()
+    fun clearAlert() = VpnController.clearAlert()
+
+    fun update(transform: (AppSettings) -> AppSettings) = store.update(transform)
+
+    fun selectServer(id: String) = update { it.copy(selectedServerId = id, autoSelect = false) }
+
+    fun addManualServer(input: String, cc: String, countryName: String, city: String, region: Region?): Boolean =
+        try {
+            repo.addManual(ServerImporter.parse(input, cc, countryName, city, region))
+            refresh()
+            true
+        } catch (e: Exception) {
+            message.value = e.message
+            false
+        }
+
+    fun removeManualServer(id: String) {
+        repo.removeManual(id)
+        refresh()
+    }
+
+    suspend fun installedApps(): List<AppEntry> = withContext(Dispatchers.IO) {
+        val ctx = getApplication<Application>()
+        val pm = ctx.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        pm.queryIntentActivities(intent, 0)
+            .map { AppEntry(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
+            .filter { it.pkg != ctx.packageName }
+            .distinctBy { it.pkg }
+            .sortedBy { it.label.lowercase() }
+    }
+}

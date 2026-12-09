@@ -1,0 +1,47 @@
+# بناء سحابي: كل push (أو تشغيل يدوي من تبويب Actions) بيطلّع APK جاهز للتحميل.
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # محرك Xray الجاهز للأندرويد (آخر إصدار رسمي من AndroidLibXrayLite)
+      - name: Download libv2ray.aar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p app/libs
+          gh release download -R 2dust/AndroidLibXrayLite --pattern "*.aar" -D app/libs --clobber
+          ls -la app/libs
+
+      # قاعدة بيانات الدول لفلتر اتصالات اللعبة
+      - name: Download geoip.dat
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p app/src/main/assets
+          gh release download -R Loyalsoldier/v2ray-rules-dat --pattern "geoip.dat" -D app/src/main/assets --clobber
+          ls -la app/src/main/assets
+
+      - name: Build
+        run: ./gradlew --no-daemon assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NearPlay-apk
+          path: app/build/outputs/apk/release/*.apk

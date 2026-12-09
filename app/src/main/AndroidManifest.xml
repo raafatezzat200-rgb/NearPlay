@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- الاتصال بالإنترنت ومراقبة حالة الشبكة -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- خدمة Foreground بإشعار ثابت (أندرويد 9+ و 14+) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- إظهار الإشعار (أندرويد 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- عشان نقدر نعرض قائمة التطبيقات المثبتة لاختيار الألعاب/الاستثناءات (أندرويد 11+) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".App"
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
+        android:label="NearPlay"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.NearPlay">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- خدمة الـ VPN لمحرك Xray. BIND_VPN_SERVICE بيضمن إن النظام بس اللي يقدر يربط بيها.
+             الـ intent-filter ده هو اللي بيخلي التطبيق يظهر في إعدادات الـ VPN (Always-on / Kill Switch). -->
+        <service
+            android:name=".vpn.XrayVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="vpn" />
+        </service>
+
+        <!-- خدمة الإشعار الثابت المصاحبة لـ WireGuard.
+             خدمة VpnService الخاصة بـ WireGuard (GoBackend$VpnService) مُعرّفة جوه مكتبة WireGuard
+             وبتندمج في الـ Manifest تلقائياً وقت البناء. -->
+        <service
+            android:name=".vpn.KeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="vpn" />
+        </service>
+
+        <receiver
+            android:name=".vpn.StopReceiver"
+            android:exported="false" />
+    </application>
+</manifest>
