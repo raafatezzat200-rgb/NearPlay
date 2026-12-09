@@ -30,7 +30,7 @@ object WireGuardManager {
 
     suspend fun up(ctx: Context, server: Server, s: AppSettings) = withContext(Dispatchers.IO) {
         val raw = server.wgConfig ?: throw IllegalArgumentException("السيرفر ده مفيهوش إعدادات WireGuard")
-        val text = withAppRules(raw, s, ctx.packageName)
+        val text = WgConfigRules.apply(raw, s.gameMode, s.gameApps, s.excludedApps, ctx.packageName)
         val config = Config.parse(ByteArrayInputStream(text.toByteArray()))
         backend(ctx).setState(tunnel, Tunnel.State.UP, config)
     }
@@ -40,23 +40,4 @@ object WireGuardManager {
         Unit
     }
 
-    private fun withAppRules(conf: String, s: AppSettings, self: String): String {
-        val rule = if (s.gameMode && s.gameApps.isNotEmpty()) {
-            "IncludedApplications = " + s.gameApps.joinToString(", ")
-        } else {
-            // تطبيقنا مستثنى دايماً عشان قياس البينج يطلع على الشبكة الحقيقية
-            "ExcludedApplications = " + (s.excludedApps + self).joinToString(", ")
-        }
-        val out = StringBuilder()
-        conf.lines()
-            .filterNot {
-                val t = it.trim()
-                t.startsWith("IncludedApplications", true) || t.startsWith("ExcludedApplications", true)
-            }
-            .forEach { line ->
-                out.append(line).append('\n')
-                if (line.trim().equals("[Interface]", ignoreCase = true)) out.append(rule).append('\n')
-            }
-        return out.toString()
-    }
 }

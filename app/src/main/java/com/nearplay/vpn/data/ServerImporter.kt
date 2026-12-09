@@ -1,6 +1,7 @@
 package com.nearplay.vpn.data
 
-import android.net.Uri
+import java.net.URI
+import java.net.URLDecoder
 import com.nearplay.vpn.model.Protocol
 import com.nearplay.vpn.model.Region
 import com.nearplay.vpn.model.Server
@@ -15,8 +16,11 @@ import java.util.UUID
  */
 object ServerImporter {
 
+    private const val MAX_INPUT = 20_000
+
     fun parse(input: String, country: String, countryName: String, city: String, region: Region?): Server {
         val text = input.trim()
+        require(text.length <= MAX_INPUT) { "النص طويل جداً" }
         return when {
             text.contains("[Interface]", ignoreCase = true) -> fromWireGuard(text, country, countryName, city, region)
             text.startsWith("vless://", ignoreCase = true) -> fromVless(text, country, countryName, city, region)
@@ -44,12 +48,20 @@ object ServerImporter {
         )
     }
 
+    private val UUID_RE = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
     private fun fromVless(link: String, cc: String, cn: String, city: String, region: Region?): Server {
-        val uri = Uri.parse(link)
-        val uuid = uri.userInfo ?: throw IllegalArgumentException("الرابط ناقص الـ UUID")
-        val host = uri.host ?: throw IllegalArgumentException("الرابط ناقص العنوان")
-        val port = if (uri.port > 0) uri.port else 443
-        fun q(k: String) = uri.getQueryParameter(k)?.takeIf { it.isNotBlank() }
+        val uri = try { URI(link) } catch (e: Exception) { throw IllegalArgumentException("رابط vless غير صالح") }
+        val uuid = uri.userInfo?.takeIf { UUID_RE.matches(it) } ?: throw IllegalArgumentException("الرابط ناقص UUID صحيح")
+        val host = uri.host?.removePrefix("[")?.removeSuffix("]")?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("الرابط ناقص العنوان")
+        val port = if (uri.port in 1..65535) uri.port else 443
+        val query: Map<String, String> = (uri.rawQuery ?: "").split('&').filter { it.contains('=') }.associate {
+            val k = it.substringBefore('=')
+            val v = it.substringAfter('=')
+            URLDecoder.decode(k, "UTF-8") to URLDecoder.decode(v, "UTF-8")
+        }
+        fun q(k: String) = query[k]?.takeIf { it.isNotBlank() }
 
         val security = q("security") ?: "none"
         val network = q("type") ?: "tcp"

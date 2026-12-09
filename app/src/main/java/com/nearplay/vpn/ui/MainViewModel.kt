@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.nearplay.vpn.core.CrashReporter
 import com.nearplay.vpn.data.AppSettings
 import com.nearplay.vpn.data.PingTester
 import com.nearplay.vpn.data.ProximityFilter
@@ -82,15 +83,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectServer(id: String) = update { it.copy(selectedServerId = id, autoSelect = false) }
 
-    fun addManualServer(input: String, cc: String, countryName: String, city: String, region: Region?): Boolean =
-        try {
-            repo.addManual(ServerImporter.parse(input, cc, countryName, city, region))
-            refresh()
-            true
-        } catch (e: Exception) {
-            message.value = e.message
-            false
+    /** التحقق والتشفير والحفظ بيحصلوا في الخلفية؛ onDone بيرجع على الواجهة */
+    fun addManualServer(input: String, cc: String, countryName: String, city: String, region: Region?, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = try {
+                val server = ServerImporter.parse(input, cc, countryName, city, region)
+                withContext(Dispatchers.IO) { repo.addManual(server) }
+                true
+            } catch (e: Exception) {
+                message.value = e.message ?: "تعذّر إضافة السيرفر"
+                false
+            }
+            if (ok) refresh()
+            onDone(ok)
         }
+    }
 
     /** سيرفر WARP مجاني بضغطة واحدة */
     val creatingWarp = MutableStateFlow(false)
@@ -111,8 +118,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeManualServer(id: String) {
-        repo.removeManual(id)
-        refresh()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.removeManual(id) }
+            refresh()
+        }
+    }
+
+    // ---- تقرير آخر عطل (محلي) ----
+    val crashReport = MutableStateFlow<String?>(null)
+
+    fun loadCrashReport() = viewModelScope.launch {
+        crashReport.value = withContext(Dispatchers.IO) { CrashReporter.lastReport(getApplication()) }
+    }
+
+    fun clearCrashReport() = viewModelScope.launch {
+        withContext(Dispatchers.IO) { CrashReporter.clear(getApplication()) }
+        crashReport.value = null
     }
 
     suspend fun installedApps(): List<AppEntry> = withContext(Dispatchers.IO) {

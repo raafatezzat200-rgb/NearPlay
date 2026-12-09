@@ -1,6 +1,10 @@
 package com.nearplay.vpn.data
 
 import android.content.Context
+import com.nearplay.vpn.core.AppLog
+import com.nearplay.vpn.core.Http
+import com.nearplay.vpn.core.Retry
+import com.nearplay.vpn.core.SecureStore
 import com.nearplay.vpn.model.Server
 import com.nearplay.vpn.model.ServerList
 import kotlinx.coroutines.Dispatchers
@@ -8,76 +12,79 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
- * مصدرين للسيرفرات، ومفيش أي سيرفرات وهمية مدمجة:
- *  1) سيرفرات يدوية: المستخدم يضيفها من داخل التطبيق، وتتحفظ في manual_servers.json.
- *  2) قائمة خارجية: ملف JSON على رابط تحدّثه وقت ما تحب من غير تحديث التطبيق.
- *     لو الرابط مش متاح، بنستخدم آخر نسخة ناجحة اتحفظت (cache).
+ * Repository السيرفرات — مصدرين، ومفيش أي سيرفرات وهمية مدمجة:
+ *  1) سيرفرات يدوية (ومنها WARP المجاني) — متخزنة مشفّرة في manual_servers.json.
+ *  2) قائمة خارجية JSON على رابط HTTPS — بتتحمّل بإعادة محاولة (Backoff)، وآخر نسخة سليمة
+ *     بتتخزن مشفّرة كـ cache عشان التطبيق يشتغل من غير نت (offline-first).
  */
-class ServerRepository(private val ctx: Context) {
-    private val cache = File(ctx.filesDir, "servers_cache.json")
-    private val manualFile = File(ctx.filesDir, "manual_servers.json")
+class ServerRepository(ctx: Context) {
+    private val dir = ctx.applicationContext.filesDir
+    private val cache = File(dir, "servers_cache.json")
+    private val manualFile = File(dir, "manual_servers.json")
 
     data class Result(val list: ServerList, val remoteError: String?)
 
     suspend fun loadAll(url: String): Result = withContext(Dispatchers.IO) {
         var error: String? = null
-        val remote: ServerList = if (url.isBlank()) {
-            ServerList(emptyList(), emptyList())
-        } else {
-            try {
-                val text = download(url)
-                val parsed = ServerList.parse(text)   // نتأكد إنه JSON سليم قبل الحفظ
-                cache.writeText(text)
+        val remote: ServerList = when {
+            url.isBlank() -> EMPTY
+            !url.startsWith("https://", ignoreCase = true) -> {
+                error = "رابط القائمة لازم يبدأ بـ https://"
+                cachedRemote()
+            }
+            else -> try {
+                val text = Retry.withBackoff { Http.get(url, mapOf("Cache-Control" to "no-cache")) }
+                val parsed = ServerList.parse(text) // نتأكد إنه JSON سليم قبل الحفظ
+                SecureStore.write(cache, text)
                 parsed
             } catch (e: Exception) {
-                error = "تعذّر تحديث القائمة الخارجية (${e.message}). تم استخدام آخر نسخة محفوظة."
-                if (cache.exists()) ServerList.parse(cache.readText()) else ServerList(emptyList(), emptyList())
+                AppLog.w(TAG, "remote list failed: ${e.javaClass.simpleName}")
+                error = "تعذّر تحديث القائمة الخارجية. تم استخدام آخر نسخة محفوظة."
+                cachedRemote()
             }
         }
         val manual = loadManual()
         val manualIds = manual.map { it.id }.toSet()
-        Result(
-            ServerList(manual + remote.servers.filter { it.id !in manualIds }, remote.gameDomains),
-            error,
-        )
+        Result(ServerList(manual + remote.servers.filter { it.id !in manualIds }, remote.gameDomains), error)
     }
 
+    /** بندوّر على سيرفر بالـ id (لإعادة التشغيل من النظام بدون ما نخزّن الإعدادات في SharedPreferences) */
+    fun findById(id: String): Server? =
+        (loadManual() + cachedRemote().servers).firstOrNull { it.id == id }
+
+    fun cachedGameDomains(): List<String> = cachedRemote().gameDomains
+
     fun loadManual(): List<Server> {
-        if (!manualFile.exists()) return emptyList()
+        val text = SecureStore.read(manualFile) ?: return emptyList()
         return runCatching {
-            val arr = JSONArray(manualFile.readText())
-            (0 until arr.length()).map { Server.fromJson(arr.getJSONObject(it)).copy(manual = true) }
+            val arr = JSONArray(text)
+            (0 until arr.length()).mapNotNull { i ->
+                runCatching { Server.fromJson(arr.getJSONObject(i)).copy(manual = true) }.getOrNull()
+            }
         }.getOrDefault(emptyList())
     }
 
+    @Synchronized
     fun addManual(server: Server) {
-        val list = loadManual().filter { it.id != server.id } + server.copy(manual = true)
-        saveManual(list)
+        saveManual(loadManual().filter { it.id != server.id } + server.copy(manual = true))
     }
 
+    @Synchronized
     fun removeManual(id: String) = saveManual(loadManual().filter { it.id != id })
 
     private fun saveManual(list: List<Server>) {
         val arr = JSONArray()
         list.forEach { arr.put(JSONObject(it.toJson())) }
-        manualFile.writeText(arr.toString())
+        SecureStore.write(manualFile, arr.toString())
     }
 
-    private fun download(url: String): String {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 8000
-        c.readTimeout = 8000
-        c.setRequestProperty("Cache-Control", "no-cache")
-        try {
-            if (c.responseCode !in 200..299) throw IOException("HTTP ${c.responseCode}")
-            return c.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            c.disconnect()
-        }
+    private fun cachedRemote(): ServerList =
+        SecureStore.read(cache)?.let { runCatching { ServerList.parse(it) }.getOrNull() } ?: EMPTY
+
+    private companion object {
+        const val TAG = "repo"
+        val EMPTY = ServerList(emptyList(), emptyList())
     }
 }

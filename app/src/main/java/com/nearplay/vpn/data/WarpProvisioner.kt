@@ -1,5 +1,9 @@
 package com.nearplay.vpn.data
 
+import com.nearplay.vpn.core.AppLog
+import com.nearplay.vpn.core.Http
+import com.nearplay.vpn.core.HttpStatusException
+import com.nearplay.vpn.core.Retry
 import com.nearplay.vpn.model.Protocol
 import com.nearplay.vpn.model.Server
 import com.wireguard.crypto.KeyPair
@@ -7,8 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,13 +49,28 @@ object WarpProvisioner {
         var lastError: Exception? = null
         for ((version, client) in apiVersions) {
             try {
-                val resp = post("https://api.cloudflareclient.com/$version/reg", body, client)
+                val resp = Retry.withBackoff {
+                    Http.post(
+                        "https://api.cloudflareclient.com/$version/reg", body,
+                        mapOf(
+                            "Content-Type" to "application/json; charset=UTF-8",
+                            "User-Agent" to "okhttp/3.12.1",
+                            "CF-Client-Version" to client,
+                        ),
+                    )
+                }
+                AppLog.i("warp", "registered via $version")
                 return@withContext buildServer(JSONObject(resp), keys)
             } catch (e: Exception) {
+                AppLog.w("warp", "registration via $version failed: ${e.javaClass.simpleName}")
                 lastError = e
             }
         }
-        throw IOException("تعذّر إنشاء سيرفر WARP المجاني: ${lastError?.message ?: "خطأ غير معروف"}")
+        throw IOException(
+            "تعذّر إنشاء السيرفر المجاني دلوقتي" +
+                (if (lastError is HttpStatusException) " (كود ${lastError.code})" else "") +
+                ". اتأكد إن النت شغال وجرّب تاني."
+        )
     }
 
     private fun buildServer(resp: JSONObject, keys: KeyPair): Server {
@@ -97,25 +114,6 @@ object WarpProvisioner {
             wgConfig = conf,
             manual = true,
         )
-    }
-
-    private fun post(url: String, body: String, clientVersion: String): String {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.requestMethod = "POST"
-        c.connectTimeout = 10_000
-        c.readTimeout = 10_000
-        c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-        c.setRequestProperty("User-Agent", "okhttp/3.12.1")
-        c.setRequestProperty("CF-Client-Version", clientVersion)
-        try {
-            c.outputStream.use { it.write(body.toByteArray()) }
-            val code = c.responseCode
-            if (code !in 200..299) throw IOException("HTTP $code")
-            return c.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            c.disconnect()
-        }
     }
 
     private fun isoNow(): String =

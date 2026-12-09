@@ -12,8 +12,8 @@ android {
         applicationId = "com.nearplay.vpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
         // معمارية الموبايلات الحديثة + x86_64 للمحاكي
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -31,7 +31,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: تصغير وتحسين الكود + حذف الموارد غير المستخدمة (حجم أقل وفتح أسرع)
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("top10")
         }
     }
@@ -44,6 +47,18 @@ android {
     kotlinOptions { jvmTarget = "17" }
 
     buildFeatures { compose = true }
+
+    testOptions {
+        // android.util.Log وأمثالها بترجع قيم افتراضية في اختبارات الـ JVM
+        unitTests.isReturnDefaultValues = true
+    }
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+        warningsAsErrors = false
+        htmlReport = true
+    }
 
     packaging {
         // المكتبات الأصلية (Xray / WireGuard) بتتفك على الجهاز زي ما المكتبتين متوقعين
@@ -70,4 +85,9 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
+
+    // اختبارات
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // تنفيذ حقيقي لـ org.json في اختبارات الـ JVM
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

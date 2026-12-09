@@ -535,7 +535,7 @@ fun ServersScreen(vm: MainViewModel) {
     }
 
     if (showAdd) AddServerDialog(all, onDismiss = { showAdd = false }) { input, country, city ->
-        if (vm.addManualServer(input, country.code, country.nameAr, city, country.region)) showAdd = false
+        vm.addManualServer(input, country.code, country.nameAr, city, country.region) { ok -> if (ok) showAdd = false }
     }
     if (pickCountry) {
         CountryPickerDialog(all, s.preferredCountry, allowAuto = true, onDismiss = { pickCountry = false }) { code ->
@@ -733,6 +733,8 @@ fun SettingsScreen(vm: MainViewModel) {
             }
         }
 
+        CrashSection(vm)
+
         Section("مصدر السيرفرات") {
             Text("رابط ملف servers.json (اختياري). السيرفرات اليدوية بتفضل موجودة دايماً.", color = TextDim, fontSize = 12.sp)
             OutlinedTextField(url, { url = it }, label = { Text("https://...") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -749,6 +751,27 @@ fun SettingsScreen(vm: MainViewModel) {
         ) { chosen ->
             vm.update { if (kind == "games") it.copy(gameApps = chosen) else it.copy(excludedApps = chosen) }
             picker = null
+        }
+    }
+}
+
+@Composable
+private fun CrashSection(vm: MainViewModel) {
+    val report by vm.crashReport.collectAsState()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    LaunchedEffect(Unit) { vm.loadCrashReport() }
+    Section("تقرير الأعطال") {
+        if (report == null) {
+            Text("مفيش أعطال متسجّلة ✅", color = TextDim, fontSize = 12.sp)
+        } else {
+            Text("التطبيق وقع قبل كده. انسخ التقرير وابعتهولي عشان أصلّح السبب.", color = Warn, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeonButton("نسخ التقرير") {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(report.orEmpty()))
+                    vm.message.value = "اتنسخ التقرير ✅"
+                }
+                NeonButton("مسح") { vm.clearCrashReport() }
+            }
         }
     }
 }

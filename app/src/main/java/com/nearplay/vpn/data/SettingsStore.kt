@@ -33,8 +33,7 @@ data class AppSettings(
     val gameGeoCountries: Set<String> = setOf("eg", "sa", "ae"),
     // ---- الاتصال ----
     val autoReconnect: Boolean = true,
-    val lastServerJson: String? = null,
-    val lastGameDomains: Set<String> = emptySet(),
+    val lastServerId: String? = null,           // id بس — الإعدادات نفسها مشفّرة في ServerRepository
 ) {
     val allowedRegionSet: Set<Region> get() = allowedRegions.mapNotNull { Region.parse(it) }.toSet()
 
@@ -68,18 +67,17 @@ class SettingsStore private constructor(ctx: Context) {
             protocolFilter = prefs.getString("protocolFilter", null)?.let { runCatching { Protocol.valueOf(it) }.getOrNull() },
             preferredCountry = prefs.getString("preferredCountry", null),
             maxPingMs = prefs.getInt("maxPingMs", d.maxPingMs),
-            allowedRegions = prefs.getStringSet("allowedRegions", d.allowedRegions)!!.toSet(),
-            blockedCountries = prefs.getStringSet("blockedCountries", d.blockedCountries)!!.toSet(),
+            allowedRegions = (prefs.getStringSet("allowedRegions", null) ?: d.allowedRegions).toSet(),
+            blockedCountries = (prefs.getStringSet("blockedCountries", null) ?: d.blockedCountries).toSet(),
             strictProximity = prefs.getBoolean("strictProximity", d.strictProximity),
             matchLock = prefs.getBoolean("matchLock", d.matchLock),
             gameMode = prefs.getBoolean("gameMode", d.gameMode),
-            gameApps = prefs.getStringSet("gameApps", d.gameApps)!!.toSet(),
-            excludedApps = prefs.getStringSet("excludedApps", d.excludedApps)!!.toSet(),
+            gameApps = (prefs.getStringSet("gameApps", null) ?: d.gameApps).toSet(),
+            excludedApps = (prefs.getStringSet("excludedApps", null) ?: d.excludedApps).toSet(),
             gameGeoFilter = prefs.getBoolean("gameGeoFilter", d.gameGeoFilter),
-            gameGeoCountries = prefs.getStringSet("gameGeoCountries", d.gameGeoCountries)!!.toSet(),
+            gameGeoCountries = (prefs.getStringSet("gameGeoCountries", null) ?: d.gameGeoCountries).toSet(),
             autoReconnect = prefs.getBoolean("autoReconnect", d.autoReconnect),
-            lastServerJson = prefs.getString("lastServerJson", null),
-            lastGameDomains = prefs.getStringSet("lastGameDomains", d.lastGameDomains)!!.toSet(),
+            lastServerId = prefs.getString("lastServerId", null),
         )
     }
 
@@ -101,8 +99,9 @@ class SettingsStore private constructor(ctx: Context) {
             .putBoolean("gameGeoFilter", s.gameGeoFilter)
             .putStringSet("gameGeoCountries", HashSet(s.gameGeoCountries))
             .putBoolean("autoReconnect", s.autoReconnect)
-            .putString("lastServerJson", s.lastServerJson)
-            .putStringSet("lastGameDomains", HashSet(s.lastGameDomains))
+            .putString("lastServerId", s.lastServerId)
+            .remove("lastServerJson")      // ترحيل: مسح الإعدادات القديمة اللي كانت متخزنة نص عادي
+            .remove("lastGameDomains")
             .apply()
     }
 

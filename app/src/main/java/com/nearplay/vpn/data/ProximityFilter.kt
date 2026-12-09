@@ -55,5 +55,5 @@ object ProximityFilter {
         measured
             .filter { policyAllows(it.server, s) && it.ping?.ok == true }
             .filter { !s.strictProximity || withinLimit(it, s) }
-            .sortedBy { it.ping!!.score }
+            .sortedBy { it.ping?.score ?: Int.MAX_VALUE }
 }

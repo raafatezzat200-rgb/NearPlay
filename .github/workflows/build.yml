@@ -58,8 +58,24 @@ jobs:
             fi
           done
 
+      # اختبارات Unit: لو أي اختبار فشل، البناء بيقف وما بيتنشرش APK
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Lint
+        run: ./gradlew --no-daemon lintRelease
+
       - name: Build
         run: ./gradlew --no-daemon assembleRelease
+
+      - name: Upload test & lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-release.html
 
       - uses: actions/upload-artifact@v4
         with:

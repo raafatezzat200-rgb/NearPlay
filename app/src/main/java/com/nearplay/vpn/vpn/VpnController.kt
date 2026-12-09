@@ -6,6 +6,7 @@ import android.net.TrafficStats
 import android.os.Process
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.nearplay.vpn.core.AppLog
 import com.nearplay.vpn.data.AppSettings
 import com.nearplay.vpn.data.PingTester
 import com.nearplay.vpn.data.ProximityFilter
@@ -62,6 +63,7 @@ object VpnController {
     private var monitorJob: Job? = null
     @Volatile private var recovering = false
 
+    private const val TAG = "vpn"
     private const val MAX_ATTEMPTS = 3
     private const val DEAD_AFTER_FAILS = 5          // 5 قياسات فاشلة متتالية (~10 ثواني)
 
@@ -86,8 +88,9 @@ object VpnController {
     }
 
     internal fun onWireGuardDown() {
-        if (active?.protocol == Protocol.WIREGUARD && _state.value is VpnState.Connected) {
-            update(VpnState.Reconnecting(active!!))
+        val current = active ?: return
+        if (current.protocol == Protocol.WIREGUARD && _state.value is VpnState.Connected) {
+            update(VpnState.Reconnecting(current))
         }
     }
 
@@ -166,9 +169,8 @@ object VpnController {
 
     private suspend fun tryConnect(server: Server, s: AppSettings): Boolean {
         active = server
-        SettingsStore.get(app).update {
-            it.copy(lastServerJson = server.toJson(), lastGameDomains = gameDomains.toSet())
-        }
+        SettingsStore.get(app).update { it.copy(lastServerId = server.id) }
+        AppLog.i(TAG, "connecting ${server.protocol} id=${server.id}")
         update(VpnState.Connecting(server))
         when (server.protocol) {
             Protocol.XRAY -> {
@@ -212,6 +214,7 @@ object VpnController {
     }
 
     private fun fail(msg: String) {
+        AppLog.w(TAG, "connect failed: $msg")
         active = null
         update(VpnState.Error(msg))
         _alert.value = msg

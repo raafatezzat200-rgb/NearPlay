@@ -7,8 +7,9 @@ import android.net.Network
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import android.util.Log
+import com.nearplay.vpn.core.AppLog
 import com.nearplay.vpn.data.AppSettings
+import com.nearplay.vpn.data.ServerRepository
 import com.nearplay.vpn.data.SettingsStore
 import com.nearplay.vpn.model.LiveStats
 import com.nearplay.vpn.model.Server
@@ -43,7 +44,7 @@ class XrayVpnService : VpnService() {
         const val ACTION_STOP = "com.nearplay.vpn.STOP"
         const val EXTRA_SERVER = "server"
         const val EXTRA_GAME_DOMAINS = "game_domains"
-        private const val TAG = "XrayVpnService"
+        private const val TAG = "xray"
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -74,13 +75,12 @@ class XrayVpnService : VpnService() {
             }
             null -> {
                 // النظام أعاد تشغيل الخدمة (مثلاً Always-on VPN): نرجع لآخر سيرفر
-                val store = SettingsStore.get(this)
-                val last = store.current.lastServerJson
-                if (last == null) { stopSelf(); return START_NOT_STICKY }
-                val srv = Server.fromJson(JSONObject(last))
+                val repo = ServerRepository(this)
+                val srv = SettingsStore.get(this).current.lastServerId?.let { repo.findById(it) }
+                if (srv == null) { stopSelf(); return START_NOT_STICKY }
                 VpnController.adoptSystemStart(srv)
                 goForeground(VpnState.Connecting(srv))
-                scope.launch { lock.withLock { connect(srv, store.current.lastGameDomains.toList()) } }
+                scope.launch { lock.withLock { connect(srv, repo.cachedGameDomains()) } }
             }
         }
         return START_STICKY
@@ -110,7 +110,7 @@ class XrayVpnService : VpnService() {
             registerNetworkWatcher()
             VpnController.update(VpnState.Connected(srv))
         } catch (e: Throwable) {
-            Log.e(TAG, "connect failed", e)
+            AppLog.e(TAG, "connect failed: ${e.javaClass.simpleName}", e)
             stopVpn(reportDisconnected = false)
             VpnController.update(VpnState.Error(e.message ?: "فشل الاتصال"))
         }
@@ -149,7 +149,7 @@ class XrayVpnService : VpnService() {
             override fun startup(): Long = 0
             override fun shutdown(): Long = 0
             override fun onEmitStatus(code: Long, msg: String?): Long {
-                Log.d(TAG, "xray[$code]: $msg")
+                AppLog.d(TAG, "core status $code")
                 return 0
             }
         })
@@ -160,7 +160,7 @@ class XrayVpnService : VpnService() {
                 controller.startLoop(cfg, fd)
             } catch (e: Throwable) {
                 loopError.set(e)
-                Log.e(TAG, "xray loop error", e)
+                AppLog.e(TAG, "core loop error", e)
             }
         }
         val deadline = System.currentTimeMillis() + 8000
@@ -182,8 +182,8 @@ class XrayVpnService : VpnService() {
             startCore()
             VpnController.update(VpnState.Connected(srv))
         } catch (e: Throwable) {
-            Log.w(TAG, "core restart failed, rebuilding tunnel", e)
-            connect(srv, SettingsStore.get(this).current.lastGameDomains.toList())
+            AppLog.w(TAG, "core restart failed, rebuilding tunnel", e)
+            connect(srv, ServerRepository(this).cachedGameDomains())
         }
     }
 
