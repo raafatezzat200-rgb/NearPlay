@@ -10,6 +10,7 @@ import com.nearplay.vpn.data.ProximityFilter
 import com.nearplay.vpn.data.ServerImporter
 import com.nearplay.vpn.data.ServerRepository
 import com.nearplay.vpn.data.SettingsStore
+import com.nearplay.vpn.data.WarpProvisioner
 import com.nearplay.vpn.model.Region
 import com.nearplay.vpn.model.ServerWithPing
 import com.nearplay.vpn.vpn.VpnController
@@ -90,6 +91,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             message.value = e.message
             false
         }
+
+    /** سيرفر WARP مجاني بضغطة واحدة */
+    val creatingWarp = MutableStateFlow(false)
+
+    fun addFreeWarpServer() = viewModelScope.launch {
+        if (creatingWarp.value) return@launch
+        creatingWarp.value = true
+        try {
+            val server = WarpProvisioner.create()
+            withContext(Dispatchers.IO) { repo.addManual(server) }
+            message.value = "تم إنشاء سيرفر مجاني ✅ دوس اتصال."
+            refresh()
+        } catch (e: Exception) {
+            message.value = e.message ?: "تعذّر إنشاء السيرفر المجاني"
+        } finally {
+            creatingWarp.value = false
+        }
+    }
 
     fun removeManualServer(id: String) {
         repo.removeManual(id)

@@ -40,6 +40,24 @@ jobs:
           gh release download -R Loyalsoldier/v2ray-rules-dat --pattern "geoip.dat" -D app/src/main/assets --clobber
           ls -la app/src/main/assets
 
+      # فحص إن خدمة WARP المجانية بتقبل التسجيل (للمتابعة بس، ما بيوقفش البناء)
+      - name: WARP API check
+        continue-on-error: true
+        run: |
+          openssl genpkey -algorithm X25519 -out /tmp/k.pem
+          PUB=$(openssl pkey -in /tmp/k.pem -pubout -outform DER | tail -c 32 | base64)
+          for V in "v0a2158 a-6.10-2158" "v0a1922 a-6.3-1922"; do
+            set -- $V
+            CODE=$(curl -s -o /tmp/r.json -w "%{http_code}" -X POST "https://api.cloudflareclient.com/$1/reg" \
+              -H "Content-Type: application/json; charset=UTF-8" -H "User-Agent: okhttp/3.12.1" -H "CF-Client-Version: $2" \
+              -d "{\"install_id\":\"\",\"fcm_token\":\"\",\"tos\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)\",\"key\":\"$PUB\",\"type\":\"Android\",\"locale\":\"en_US\"}")
+            echo "API $1 -> HTTP $CODE"
+            if [ "$CODE" = "200" ]; then
+              jq -r '"peer=" + .config.peers[0].public_key + " endpoint=" + .config.peers[0].endpoint.host + " v4=" + .config.interface.addresses.v4' /tmp/r.json
+              break
+            fi
+          done
+
       - name: Build
         run: ./gradlew --no-daemon assembleRelease
 

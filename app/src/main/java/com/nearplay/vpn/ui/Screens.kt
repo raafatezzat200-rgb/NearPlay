@@ -214,6 +214,10 @@ fun HomeScreen(vm: MainViewModel, onToggle: () -> Unit) {
         }
 
         Spacer(Modifier.height(18.dp))
+        if (all.none { it.server.id.startsWith("warp-") }) {
+            FreeServerCard(vm)
+            Spacer(Modifier.height(10.dp))
+        }
         CountryCard(s.preferredCountry, all) { pickCountry = true }
 
         Spacer(Modifier.height(12.dp))
@@ -359,6 +363,35 @@ private fun NeonCard(modifier: Modifier = Modifier, padding: Int = 14, content: 
     }
 }
 
+@Composable
+private fun FreeServerCard(vm: MainViewModel) {
+    val creating by vm.creatingWarp.collectAsState()
+    val all by vm.allServersState.collectAsState()
+    val hasWarp = all.any { it.server.id.startsWith("warp-") }
+    NeonCard(Modifier.clickable(enabled = !creating && !hasWarp) { vm.addFreeWarpServer() }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("⚡", fontSize = 28.sp, style = neonText(Accent, 18f))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (hasWarp) "السيرفر المجاني جاهز" else "سيرفر مجاني بضغطة واحدة",
+                    fontWeight = FontWeight.Bold, style = neonText(Accent, 10f),
+                )
+                Text(
+                    if (hasWarp) "WARP • بيوصّلك بأقرب مركز بيانات تلقائياً"
+                    else "WARP من Cloudflare • من غير تسجيل ولا كارت • أقرب مركز تلقائياً",
+                    color = TextDim, fontSize = 12.sp,
+                )
+            }
+            when {
+                creating -> CircularProgressIndicator(Modifier.size(22.dp), color = AccentAlt, strokeWidth = 2.dp)
+                hasWarp -> Text("✓", fontSize = 20.sp, style = neonText(Accent, 12f))
+                else -> Text("إنشاء", fontWeight = FontWeight.SemiBold, style = neonText(AccentAlt, 10f))
+            }
+        }
+    }
+}
+
 // ============================================================== اختيار الدولة
 
 @Composable
@@ -455,6 +488,7 @@ fun ServersScreen(vm: MainViewModel) {
                 IconButton(onClick = { showAdd = true }) { NeonIcon(Icons.Outlined.Add, "إضافة سيرفر", AccentAlt) }
             }
         }
+        item { FreeServerCard(vm) }
         item { CountryCard(s.preferredCountry, all) { pickCountry = true } }
         item {
             NeonCard {
@@ -484,7 +518,7 @@ fun ServersScreen(vm: MainViewModel) {
         if (outcome.visible.isEmpty() && !loading) {
             item {
                 Text(
-                    if (total == 0) "مفيش سيرفرات. دوس + وضيف سيرفر (إعدادات WireGuard أو رابط vless) أو حط رابط قائمة من الإعدادات."
+                    if (total == 0) "مفيش سيرفرات. دوس على السيرفر المجاني فوق، أو + لإضافة سيرفرك."
                     else "مفيش سيرفرات ظاهرة بالدولة/الفلاتر الحالية.",
                     color = TextDim, modifier = Modifier.padding(16.dp),
                 )
