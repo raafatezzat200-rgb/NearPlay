@@ -16,8 +16,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
+      # Android SDK موجود جاهز على ubuntu-latest (ANDROID_HOME)
       - uses: gradle/actions/setup-gradle@v4
 
       # محرك Xray الجاهز للأندرويد (آخر إصدار رسمي من AndroidLibXrayLite)
